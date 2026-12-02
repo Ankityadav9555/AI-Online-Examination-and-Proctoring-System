@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Exam Instructions</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f2f5f9;
+            margin: 0;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 650px;
+            margin: 30px auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 10px #ccc;
+        }
+
+        h1 {
+            text-align: center;
+            color: #1d3557;
+        }
+
+        li {
+            margin: 15px 0;
+            font-size: 16px;
+        }
+
+        .checkbox {
+            margin-top: 25px;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 20px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 17px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            background: gray;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Exam Instructions</h1>
+
+    <p>Please read all instructions carefully before starting the exam.</p>
+
+    <ol>
+        <li>Total questions: 10</li>
+        <li>Exam duration: 15 minutes.</li>
+        <li>Each question carries 1 mark.</li>
+        <li>Select one option for each question.</li>
+        <li>Use Next and Previous buttons to navigate.</li>
+        <li>Unanswered questions will receive zero marks.</li>
+        <li>Keep your face visible in the webcam during the exam.</li>
+        <li>The system will show a warning if your face is not detected.</li>
+        <li>After submitting, your result will be displayed.</li>
+    </ol>
+
+    <div class="checkbox">
+        <label>
+            <input type="checkbox" id="agree">
+            I have read and understood all instructions.
+        </label>
+    </div>
+
+    <button id="startButton" disabled
+            onclick="window.location.href='/proctoring'">
+        Start Exam
+    </button>
+
+</div>
+
+<script>
+    const checkbox = document.getElementById("agree");
+    const button = document.getElementById("startButton");
+
+    checkbox.addEventListener("change", function() {
+        button.disabled = !checkbox.checked;
+    });
+</script>
+
+</body>
+</html>

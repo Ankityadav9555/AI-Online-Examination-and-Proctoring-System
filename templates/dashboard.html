@@ -1,0 +1,53 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Student Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <h1>Student Dashboard</h1>
+
+    <h3>Welcome, {{ session['student_name'] }}!</h3>
+
+    <p>Welcome to Online Examination System</p>
+
+    <hr>
+
+    <h2>Available Exams</h2>
+
+    <p>Online MCQ Examination</p>
+
+    <p>Total Questions: 10</p>
+
+    <p>Exam Duration: 15 Minutes</p>
+
+    <a href="/instructions">
+        <button type="button">Start Exam</button>
+    </a>
+
+    <hr>
+
+    <h2>My Activities</h2>
+
+    <a href="/my-results">
+        <button type="button">My Results</button>
+    </a>
+
+    <br><br>
+
+    <a href="/logout">
+        <button type="button">Logout</button>
+    </a>
+
+</div>
+
+</body>
+</html>
+

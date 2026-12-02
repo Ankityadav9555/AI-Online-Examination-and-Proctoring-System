@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Online Examination</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        .camera-box {
+            margin: 15px auto;
+            padding: 10px;
+            background: #f2f2f2;
+            border-radius: 10px;
+            max-width: 350px;
+        }
+
+        #video {
+            width: 100%;
+            background: black;
+            border-radius: 8px;
+        }
+
+        .exam-status {
+            font-weight: bold;
+        }
+
+        .progress-container {
+            margin: 20px 0;
+            background: #ddd;
+            height: 14px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #progressBar {
+            width: 0%;
+            height: 14px;
+            background: #28a745;
+            border-radius: 10px;
+            transition: width 0.3s ease;
+        }
+
+        #progressText {
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <h2>Welcome, {{ student_name }}!</h2>
+
+    <h1>General Knowledge Test</h1>
+
+    <h3 id="timer">Time Left: 15:00</h3>
+
+    <div class="camera-box">
+
+        <h3>AI Proctoring</h3>
+
+        <video id="video" autoplay playsinline muted></video>
+
+        <p id="camera-status">Starting camera...</p>
+
+        <p id="face-status" class="exam-status">
+            Face detection starting...
+        </p>
+
+        <p id="movement-status">
+            Movement monitoring starting...
+        </p>
+
+    </div>
+
+    <hr>
+
+    <h3 id="question"></h3>
+
+    <div id="options"></div>
+
+    <p id="progress"></p>
+
+    <!-- QUESTION PROGRESS BAR -->
+
+    <div style="margin: 20px 0;">
+
+        <p id="progressText">
+            Questions Attempted: 0/10
+        </p>
+
+        <div class="progress-container">
+
+            <div id="progressBar"></div>
+
+        </div>
+
+    </div>
+
+    <button onclick="previousQuestion()">Previous</button>
+
+    <button onclick="nextQuestion()">Next</button>
+
+    <button onclick="submitExam()">Submit Exam</button>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+<script>
+
+const questions = {{ questions | tojson }};
+
+let currentQuestion = 0;
+let answers = {};
+
+let timeLeft = 15 * 60;
+let examSubmitted = false;
+let timerInterval;
+
+
+function escapeHtml(value) {
+
+    return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+
+}
+
+
+// SHOW QUESTION
+
+function showQuestion() {
+
+    let q = questions[currentQuestion];
+
+    document.getElementById("question").innerText =
+        "Question " + (currentQuestion + 1) + ": " + q.question;
+
+    let optionsHTML = "";
+
+    q.options.forEach(option => {
+
+        let checked = answers[currentQuestion] === option
+            ? "checked"
+            : "";
+
+        let safeOption = escapeHtml(option);
+
+        optionsHTML += `
+            <p>
+                <input type="radio"
+                       name="answer"
+                       value="${safeOption}"
+                       ${checked}
+                       onchange="saveAnswer(this.value)">
+
+                ${safeOption}
+            </p>
+        `;
+
+    });
+
+    document.getElementById("options").innerHTML = optionsHTML;
+
+    document.getElementById("progress").innerText =
+        "Question " + (currentQuestion + 1) +
+        " of " + questions.length;
+
+    updateProgress();
+
+}
+
+
+// SAVE ANSWER
+
+function saveAnswer(value) {
+
+    answers[currentQuestion] = value;
+
+    updateProgress();
+
+}
+
+
+// UPDATE PROGRESS BAR
+
+function updateProgress() {
+
+    const attempted = Object.keys(answers).length;
+
+    const percentage =
+        (attempted / questions.length) * 100;
+
+    document.getElementById("progressText").innerText =
+        "Questions Attempted: " +
+        attempted + "/" + questions.length;
+
+    document.getElementById("progressBar").style.width =
+        percentage + "%";
+
+}
+
+
+// NEXT QUESTION
+
+function nextQuestion() {
+
+    if (currentQuestion < questions.length - 1) {
+
+        currentQuestion++;
+
+        showQuestion();
+
+    }
+
+}
+
+
+// PREVIOUS QUESTION
+
+function previousQuestion() {
+
+    if (currentQuestion > 0) {
+
+        currentQuestion--;
+
+        showQuestion();
+
+    }
+
+}
+
+
+// TIMER
+
+function updateTimer() {
+
+    let minutes = Math.floor(timeLeft / 60);
+
+    let seconds = timeLeft % 60;
+
+    document.getElementById("timer").innerText =
+        "Time Left: " +
+        String(minutes).padStart(2, "0") + ":" +
+        String(seconds).padStart(2, "0");
+
+    if (timeLeft <= 0) {
+
+        submitExam();
+
+        return;
+
+    }
+
+    timeLeft--;
+
+}
+
+
+// SUBMIT EXAM
+
+async function submitExam() {
+
+    if (examSubmitted) return;
+
+    const unanswered =
+        questions.length - Object.keys(answers).length;
+
+    if (unanswered > 0) {
+
+        const confirmSubmit = confirm(
+            "You have not attempted " + unanswered +
+            " questions.\n\nAre you sure you want to submit your exam?"
+        );
+
+        if (!confirmSubmit) {
+
+            return;
+
+        }
+
+    }
+
+    examSubmitted = true;
+
+    clearInterval(timerInterval);
+
+    stopCamera();
+
+    try {
+
+        const response = await fetch("/submit_exam", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                answers: answers
+            })
+
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+
+            throw new Error(
+                result.error || "Submission failed"
+            );
+
+        }
+
+        document.querySelector(".login-container").innerHTML = `
+
+            <h1>Exam Completed!</h1>
+
+            <h2>Your Result</h2>
+
+            <h3>Score: ${result.score} / ${result.total}</h3>
+
+            <hr>
+
+            <p>Total Questions: ${result.total}</p>
+
+            <p>Attempted Questions: ${result.attempted}</p>
+
+            <p>Correct Answers: ${result.score}</p>
+
+            <p>Wrong Answers: ${result.wrong}</p>
+
+            <p>Unanswered Questions: ${result.unanswered}</p>
+
+            <hr>
+
+            <button onclick="window.location.href='/dashboard'">
+                Back to Dashboard
+            </button>
+
+        `;
+
+    }
+
+    catch (error) {
+
+        examSubmitted = false;
+
+        alert(error.message);
+
+        timerInterval = setInterval(updateTimer, 1000);
+
+    }
+
+}
+
+
+// CAMERA AND AI PROCTORING
+
+let stream = null;
+
+let modelLoaded = false;
+
+let detecting = false;
+
+let detectionTimer = null;
+
+let noFaceCount = 0;
+
+let referenceFaceX = null;
+
+let movementCount = 0;
+
+
+const video = document.getElementById("video");
+
+const cameraStatus =
+    document.getElementById("camera-status");
+
+const faceStatus =
+    document.getElementById("face-status");
+
+const movementStatus =
+    document.getElementById("movement-status");
+
+
+// START CAMERA
+
+async function startCamera() {
+
+    try {
+
+        cameraStatus.innerText = "Loading AI model...";
+
+        if (!modelLoaded) {
+
+            await faceapi.nets.tinyFaceDetector.loadFromUri(
+                "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/"
+            );
+
+            modelLoaded = true;
+
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+
+            video: true,
+
+            audio: false
+
+        });
+
+        video.srcObject = stream;
+
+        await video.play();
+
+        cameraStatus.innerText =
+            "Camera running during examination";
+
+        detecting = true;
+
+        detectFace();
+
+    }
+
+    catch (error) {
+
+        cameraStatus.innerText =
+            "Camera Error: " + error.message;
+
+        faceStatus.innerText =
+            "Face detection unavailable";
+
+    }
+
+}
+
+
+// FACE DETECTION
+
+async function detectFace() {
+
+    if (!detecting || !stream) return;
+
+    if (video.readyState >= 2) {
+
+        try {
+
+            const detections = await faceapi.detectAllFaces(
+
+                video,
+
+                new faceapi.TinyFaceDetectorOptions({
+
+                    inputSize: 320,
+
+                    scoreThreshold: 0.5
+
+                })
+
+            );
+
+
+            if (detections.length === 0) {
+
+                noFaceCount++;
+
+                movementCount = 0;
+
+                movementStatus.innerText =
+                    "Face not visible";
+
+                if (noFaceCount >= 3) {
+
+                    faceStatus.innerText =
+                        "Warning: Face Not Detected!";
+
+                    faceStatus.style.color = "red";
+
+                }
+
+                else {
+
+                    faceStatus.innerText =
+                        "Checking face...";
+
+                    faceStatus.style.color = "orange";
+
+                }
+
+            }
+
+
+            else if (detections.length === 1) {
+
+                noFaceCount = 0;
+
+                faceStatus.innerText =
+                    "✓ Face Detected - Monitoring Active";
+
+                faceStatus.style.color = "green";
+
+                const box = detections[0].box;
+
+                const currentFaceX =
+                    box.x + box.width / 2;
+
+                if (referenceFaceX === null) {
+
+                    referenceFaceX = currentFaceX;
+
+                }
+
+                const movement =
+                    Math.abs(currentFaceX - referenceFaceX);
+
+                if (movement > 50) {
+
+                    movementCount++;
+
+                    movementStatus.innerText =
+                        movementCount >= 3
+                        ? "Warning: Unusual face movement!"
+                        : "Checking movement...";
+
+                }
+
+                else {
+
+                    movementCount = 0;
+
+                    referenceFaceX =
+                        referenceFaceX * 0.9 +
+                        currentFaceX * 0.1;
+
+                    movementStatus.innerText =
+                        "Normal face position";
+
+                }
+
+            }
+
+
+            else {
+
+                noFaceCount = 0;
+
+                movementCount = 0;
+
+                faceStatus.innerText =
+                    "Warning: Multiple faces detected!";
+
+                movementStatus.innerText =
+                    "Multiple faces visible";
+
+            }
+
+        }
+
+        catch (error) {
+
+            faceStatus.innerText =
+                "Detection error";
+
+        }
+
+    }
+
+    if (detecting) {
+
+        detectionTimer =
+            setTimeout(detectFace, 1000);
+
+    }
+
+}
+
+
+// STOP CAMERA
+
+function stopCamera() {
+
+    detecting = false;
+
+    clearTimeout(detectionTimer);
+
+    if (stream) {
+
+        stream.getTracks().forEach(track => track.stop());
+
+        stream = null;
+
+    }
+
+    video.srcObject = null;
+
+    cameraStatus.innerText = "Camera stopped";
+
+}
+
+
+// INITIALIZE EXAM
+
+showQuestion();
+
+updateTimer();
+
+timerInterval = setInterval(updateTimer, 1000);
+
+startCamera();
+
+</script>
+
+</body>
+</html>

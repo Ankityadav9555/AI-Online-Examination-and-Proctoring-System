@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Proctoring System</title>
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <style>
+        #go-exam-button:disabled {
+            background: gray;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        #go-exam-button:not(:disabled) {
+            background: green;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+<div class="login-container">
+    <h1>AI Proctoring System</h1>
+    <p>AI Webcam Monitoring</p>
+
+    <video id="video"
+           width="100%"
+           autoplay
+           playsinline
+           muted
+           style="background:black; border-radius:8px;">
+    </video>
+
+    <h3 id="camera-status">Camera not started</h3>
+    <p id="face-status">Face detection not started</p>
+    <p id="movement-status">Head movement monitoring: Waiting...</p>
+
+    <button id="start-camera-button" onclick="startCamera()">
+        Start Camera
+    </button>
+    <button onclick="stopCamera()">Stop Camera</button>
+
+    <p>Keep your face visible during the examination.</p>
+
+    <button id="go-exam-button"
+            onclick="window.location.href='/exam'"
+            disabled>
+        Go to Exam
+    </button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+
+<script>
+let stream = null;
+let detectionTimer = null;
+let modelLoaded = false;
+let detecting = false;
+let starting = false;
+let noFaceCount = 0;
+let referenceFaceX = null;
+let movementCount = 0;
+
+const video = document.getElementById("video");
+const cameraStatus = document.getElementById("camera-status");
+const faceStatus = document.getElementById("face-status");
+const movementStatus = document.getElementById("movement-status");
+const goExamButton = document.getElementById("go-exam-button");
+const startCameraButton = document.getElementById("start-camera-button");
+
+async function startCamera() {
+    if (starting || stream) return;
+
+    starting = true;
+    startCameraButton.disabled = true;
+    goExamButton.disabled = true;
+
+    try {
+        cameraStatus.innerText = "Loading AI model...";
+
+        if (!modelLoaded) {
+            await faceapi.nets.tinyFaceDetector.loadFromUri(
+                "https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/"
+            );
+            modelLoaded = true;
+        }
+
+        cameraStatus.innerText = "Starting webcam...";
+
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        cameraStatus.innerText = "Camera started successfully";
+        faceStatus.innerText = "Face detection started";
+        movementStatus.innerText = "Movement monitoring started";
+        goExamButton.disabled = false;
+
+        if (!detecting) {
+            detecting = true;
+            noFaceCount = 0;
+            referenceFaceX = null;
+            movementCount = 0;
+            detectFace();
+        }
+    } catch (error) {
+        cameraStatus.innerText = "Error: " + error.message;
+        faceStatus.innerText = "Face detection unavailable";
+        goExamButton.disabled = true;
+
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+
+        video.srcObject = null;
+    } finally {
+        starting = false;
+        startCameraButton.disabled = false;
+    }
+}
+
+async function detectFace() {
+    if (!detecting || !stream) return;
+
+    if (video.readyState >= 2) {
+        try {
+            const detections = await faceapi.detectAllFaces(
+                video,
+                new faceapi.TinyFaceDetectorOptions({
+                    inputSize: 320,
+                    scoreThreshold: 0.5
+                })
+            );
+
+            if (detections.length === 0) {
+                noFaceCount++;
+                movementCount = 0;
+                movementStatus.innerText = "Face not visible";
+                faceStatus.innerText = noFaceCount >= 3
+                    ? "Warning: No face detected!"
+                    : "Checking face...";
+            } else if (detections.length === 1) {
+                noFaceCount = 0;
+                faceStatus.innerText = "Face detected successfully";
+
+                const box = detections[0].box;
+                const currentFaceX = box.x + box.width / 2;
+
+                if (referenceFaceX === null) {
+                    referenceFaceX = currentFaceX;
+                }
+
+                const movement = Math.abs(currentFaceX - referenceFaceX);
+
+                if (movement > 50) {
+                    movementCount++;
+                    movementStatus.innerText = movementCount >= 3
+                        ? "Warning: Unusual face movement!"
+                        : "Checking movement...";
+                } else {
+                    movementCount = 0;
+                    referenceFaceX =
+                        referenceFaceX * 0.9 + currentFaceX * 0.1;
+                    movementStatus.innerText = "Normal face position";
+                }
+            } else {
+                noFaceCount = 0;
+                movementCount = 0;
+                faceStatus.innerText = "Warning: Multiple faces detected!";
+                movementStatus.innerText = "Multiple faces visible";
+            }
+        } catch (error) {
+            faceStatus.innerText = "Detection error";
+        }
+    }
+
+    if (detecting) {
+        detectionTimer = setTimeout(detectFace, 1000);
+    }
+}
+
+function stopCamera() {
+    detecting = false;
+    clearTimeout(detectionTimer);
+
+    if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+    }
+
+    video.srcObject = null;
+    cameraStatus.innerText = "Camera stopped";
+    faceStatus.innerText = "Face detection stopped";
+    movementStatus.innerText = "Head movement monitoring: Stopped";
+    goExamButton.disabled = true;
+}
+</script>
+
+</body>
+</html>

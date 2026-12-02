@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>My Results</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<div class="login-container">
+
+    <h1>My Exam Results</h1>
+
+    {% if results %}
+
+        {% for result in results %}
+
+            <hr>
+
+            <h3>Exam {{ loop.index }}</h3>
+
+            <p>
+                Score: {{ result.score }} /
+                {{ result.total_questions }}
+            </p>
+
+            <p>
+                Date: {{ result.exam_date }}
+            </p>
+
+        {% endfor %}
+
+    {% else %}
+
+        <p>No exam results available yet.</p>
+
+    {% endif %}
+
+    <button onclick="window.location.href='/dashboard'">
+        Back to Dashboard
+    </button>
+
+</div>
+
+</body>
+</html>
